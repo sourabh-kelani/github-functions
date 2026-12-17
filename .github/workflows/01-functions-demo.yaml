@@ -16,7 +16,7 @@ on:
       - synchronize
       - ready_for_review
 env:
-  APPLICATION_NAME: "Flask App test"
+  APPLICATION_NAME: "flask-app-test"
   DOCKER_USERNAME: sourabh5548
 
 jobs:
@@ -29,8 +29,11 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Generate image tag
+        id: image_tag
         run: |
-          echo "IMAGE_TAG=v${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" >> $GITHUB_ENV
+          IMAGE_TAG="v${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+          echo "image_tag=$IMAGE_TAG" >> $GITHUB_OUTPUT
       - name: Display Build Information
         run: |
           echo "Application Name: $APPLICATION_NAME"
@@ -41,6 +44,7 @@ jobs:
 
       - name: Login to Docker Hub
         uses: docker/login-action@v4
+        if: ${{ github.event_name == 'push' }}
         with:
           username: ${{ env.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -48,15 +52,16 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ./app
+          load: true
           push: false
-          tags: ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ env.IMAGE_TAG }}
+          tags: ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ steps.image_tag.outputs.image_tag }}
 
       - name: Run Docker Container
         run: |
           docker run -d \
           -p 5000:5000 \
           --name flask-container \
-          ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ env.IMAGE_TAG }}
+          ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ steps.image_tag.outputs.image_tag }}
 
       - name: Smoke test
         run: |
@@ -65,7 +70,7 @@ jobs:
           curl --fail http://localhost:5000/health
 
       - name: Push Docker Image
-        if: ${{ success()}}
+        if: ${{ success() && github.event_name == 'push' }}
         run: |
           docker push $DOCKER_USERNAME/${APPLICATION_NAME}:${IMAGE_TAG}
 
