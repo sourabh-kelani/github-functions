@@ -52,7 +52,31 @@ jobs:
           tags: ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ env.IMAGE_TAG }}
 
       - name: Run Docker Container
-        run: docker run -d \
-        -p 5000:5000 \
-        --name flask-container \
-        ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ env.IMAGE_TAG }}
+        run: |
+          docker run -d \
+          -p 5000:5000 \
+          --name flask-container \
+          ${{ env.DOCKER_USERNAME }}/${{ env.APPLICATION_NAME }}:${{ env.IMAGE_TAG }}
+
+      - name: Smoke test
+        run: |
+          sleep 5
+          curl --fail http://localhost:5000
+          curl --fail http://localhost:5000/health
+
+      - name: Push Docker Image
+        if: ${{ success()}}
+        run: |
+          docker push $DOCKER_USERNAME/${APPLICATION_NAME}:${IMAGE_TAG}
+
+      - name: Collect container logs
+        if: ${{ failure() }}
+        run: |
+          echo "Collecting container logs..."
+          docker logs flask-container
+
+      - name: Cleanup Containers
+        if: ${{ always() }}
+        run: |
+          echo "Cleaning up containers..."
+          docker rm -f flask-container || true
